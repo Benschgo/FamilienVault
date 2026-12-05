@@ -39,9 +39,10 @@ async function register(app, token) {
 export async function enablePush(app) {
   const state = pushState(app);
   if (state === 'demo' || state === 'ios-install' || state === 'unsupported') return state;
-  if (!(await app.store.pushSupported())) return 'unsupported';
+  // Safari verlangt die Abfrage direkt nach dem Antippen – deshalb kommt sie vor allem anderen
   const perm = await Notification.requestPermission();
   if (perm !== 'granted') return perm === 'denied' ? 'denied' : 'off';
+  if (!(await app.store.pushSupported())) return 'unsupported';
   const reg = await swReady();
   const token = await app.store.getPushToken(reg);
   if (!token) throw new Error('Kein Push-Token erhalten');

@@ -66,6 +66,8 @@ export function createFirebaseStore(config) {
       return () => {
         unsubs.forEach((u) => u());
         if (unsubEvents) unsubEvents();
+        unsubEvents = null;
+        resubscribeEvents = null;
       };
     },
 
