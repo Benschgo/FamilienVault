@@ -8,6 +8,7 @@
     "test": "node --test tests/*.test.mjs"
   },
   "devDependencies": {
+    "@fontsource/atkinson-hyperlegible": "^5.3.0",
     "esbuild": "^0.28.2",
     "firebase": "^13.4.0",
     "qrcode-generator": "^2.0.4"
