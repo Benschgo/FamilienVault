@@ -287,6 +287,20 @@ function registerServiceWorker() {
   if (navigator.serviceWorker.controller) sessionStorage.setItem('fk.hadController', '1');
 }
 
+function initErrorText(e) {
+  const code = (e && e.code) || '';
+  if (code === 'auth/admin-restricted-operation' || code === 'auth/operation-not-allowed') {
+    return 'Die anonyme Anmeldung ist in Firebase noch nicht eingeschaltet (Anleitung, Schritt 4). Danach neu laden.';
+  }
+  if (code === 'auth/network-request-failed' || !navigator.onLine) {
+    return 'Keine Internetverbindung. Bitte Internet prüfen und neu laden.';
+  }
+  if (code === 'auth/api-key-not-valid' || code === 'auth/invalid-api-key') {
+    return 'Die Firebase-Werte in config.js stimmen nicht. Bitte prüfen.';
+  }
+  return `Die App konnte keine Verbindung herstellen. Bitte Internet prüfen und neu laden.${code ? ` (Fehler: ${code})` : ''}`;
+}
+
 async function boot() {
   applyPrefs();
   registerServiceWorker();
@@ -295,7 +309,7 @@ async function boot() {
     await app.store.init();
   } catch (e) {
     console.error(e);
-    app.go('error', { errorText: 'Die App konnte keine Verbindung herstellen. Bitte Internet prüfen und neu laden.' });
+    app.go('error', { errorText: initErrorText(e) });
     return;
   }
   listenForeground(app);
