@@ -1,0 +1,53 @@
+name: Erinnerungen
+
+# Schaut alle 5 Minuten nach fälligen Erinnerungen und verschickt sie als Push-Nachricht.
+# GitHub startet geplante Läufe manchmal ein paar Minuten später – Erinnerungen können
+# daher bis zu ca. 15 Minuten nach dem eingestellten Zeitpunkt ankommen.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: erinnerungen
+  cancel-in-progress: false
+
+jobs:
+  senden:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: scheduler/package-lock.json
+
+      - name: Abhängigkeiten installieren
+        working-directory: scheduler
+        run: npm ci --omit=dev --no-audit --no-fund
+
+      - name: Erinnerungen verschicken
+        run: node scheduler/run.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      # GitHub schaltet geplante Abläufe in öffentlichen Repos nach 60 Tagen ohne Commit ab.
+      # Deshalb macht der Dienst nach 40 Tagen ohne Commit selbst einen kleinen Commit.
+      - name: Wach halten
+        run: |
+          last=$(git log -1 --format=%ct)
+          now=$(date +%s)
+          if [ $((now - last)) -gt $((40 * 86400)) ]; then
+            date -u +"%Y-%m-%dT%H:%M:%SZ" > .github/wach-halten.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/wach-halten.txt
+            git commit -m "Erinnerungs-Dienst wach halten"
+            git push
+          fi
