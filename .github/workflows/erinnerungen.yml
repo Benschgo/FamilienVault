@@ -1,12 +1,14 @@
 name: Erinnerungen
 
-# Schaut alle 5 Minuten nach fälligen Erinnerungen und verschickt sie als Push-Nachricht.
-# GitHub startet geplante Läufe manchmal ein paar Minuten später – Erinnerungen können
-# daher bis zu ca. 15 Minuten nach dem eingestellten Zeitpunkt ankommen.
+# Schaut nach fälligen Erinnerungen und verschickt sie als Push-Nachricht.
+#
+# Pünktlich gestartet wird der Dienst von außen: cron-job.org ruft alle 5 Minuten die
+# GitHub-API auf (workflow_dispatch, siehe Anleitung Schritt 10). GitHubs eigener Zeitplan
+# unten bleibt nur als Reserve – GitHub startet ihn bei Last stundenlang verspätet oder gar nicht.
 on:
-  schedule:
-    - cron: '*/5 * * * *'
   workflow_dispatch:
+  schedule:
+    - cron: '7,37 * * * *'
 
 permissions:
   contents: write

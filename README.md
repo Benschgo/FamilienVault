@@ -5,7 +5,8 @@ live synchronisiert, mit Erinnerungen per Push-Nachricht.
 
 - App: https://benschgo.github.io/FamilienVault/
 - Daten: Firebase Firestore, Anmeldung anonym, Zugang über den geheimen Familien-Code im Einladungs-Link
-- Erinnerungen: GitHub Action `Erinnerungen` (alle 5 Minuten), braucht das Secret `FIREBASE_SERVICE_ACCOUNT`
+- Erinnerungen: GitHub Action `Erinnerungen`, alle 5 Minuten von cron-job.org per `workflow_dispatch` gestartet; braucht das Secret `FIREBASE_SERVICE_ACCOUNT`
+- Datenbank-Regeln: `firestore.rules` (in der Firebase-Konsole einfügen)
 - Konfiguration: `config.js` (Firebase-Web-Werte, nicht geheim)
 
 ## Entwickeln
