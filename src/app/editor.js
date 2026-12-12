@@ -5,6 +5,7 @@ import { COLORS, REMINDERS_TIMED, REMINDERS_ALLDAY, REPEAT_OPTIONS, TZ } from '.
 import { formatDateLong, formatTimeRange, eventTitle, formatDateShort } from '../shared/format.js';
 import { esc, icon, openSheet, closeSheet, choose, toast, $, $$ } from './ui.js';
 import { colorOf, whoLabel, repeatLabel, reminderLabel, finalizeEvent, patchAfterExdate } from './events.js';
+import { customSwatch, onCustomColor } from './share.js';
 
 const isSeries = (ev) => (ev.repeat?.freq || 'none') !== 'none';
 
@@ -111,7 +112,8 @@ function chipsReminder(st) {
 function swatches(app, st) {
   const auto = colorOf({ persons: st.persons }, app.personsById, app.allColor);
   return `<button type="button" class="swatch auto${!st.color ? ' on' : ''}" data-act="color" data-v="" style="--c:${auto}" aria-pressed="${!st.color}"><span>Automatisch</span></button>`
-    + COLORS.map((c) => `<button type="button" class="swatch${st.color === c ? ' on' : ''}" data-act="color" data-v="${c}" style="--c:${c}" aria-label="Farbe ${c}" aria-pressed="${st.color === c}"></button>`).join('');
+    + COLORS.map((c) => `<button type="button" class="swatch${st.color === c ? ' on' : ''}" data-act="color" data-v="${c}" style="--c:${c}" aria-label="Farbe ${c}" aria-pressed="${st.color === c}"></button>`).join('')
+    + customSwatch(st.color);
 }
 
 export function openEditor(app, { ev = null, occ = null, date = null } = {}) {
@@ -154,7 +156,7 @@ export function openEditor(app, { ev = null, occ = null, date = null } = {}) {
       <label class="switch-row"><span>Geburtstag <em>– zeigt, wie alt jemand wird</em></span><input type="checkbox" name="birthday" ${st.birthday ? 'checked' : ''} data-act="birthday"><i class="switch"></i></label>
       <p class="hint birthday-hint"${st.birthday ? '' : ' hidden'}>Als Datum den Geburtstag mit dem Geburtsjahr eintragen, z. B. 07.12.1946.</p>
       <div class="field"><span class="label">Erinnerung</span><div class="chips wrap" data-part="rem">${chipsReminder(st)}</div></div>
-      <div class="field"><span class="label">Farbe</span><div class="swatches" data-part="color">${swatches(app, st)}</div></div>
+      <div class="field"><span class="label">Farbe <em>(nur für diesen Termin, egal für wen)</em></span><div class="swatches" data-part="color">${swatches(app, st)}</div></div>
       <label class="field"><span>Ort <em>(optional)</em></span><input name="location" value="${esc(st.location)}" maxlength="120" autocomplete="off"></label>
       <label class="field"><span>Notiz <em>(optional)</em></span><textarea name="note" rows="3" maxlength="1000">${esc(st.note)}</textarea></label>
       <p class="form-error" role="alert" hidden></p>
@@ -241,6 +243,10 @@ export function openEditor(app, { ev = null, occ = null, date = null } = {}) {
 
   const form = entry.layer.querySelector('form');
   form.addEventListener('submit', (e) => { e.preventDefault(); save(form, entry); });
+  onCustomColor(form, (c) => {
+    st.color = c;
+    form.querySelector('[data-part="color"]').innerHTML = swatches(app, st);
+  });
   // Endzeit wandert mit, wenn die Startzeit verschoben wird (Dauer bleibt gleich)
   let lastStart = form.start.value;
   const toMin = (hm) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };

@@ -56,13 +56,33 @@ export function showQr(code) {
   </div>`, { label: 'QR-Code' });
 }
 
+/** Feld „Eigene Farbe“: öffnet die Farbauswahl des Handys für jede beliebige Farbe. */
+export function customSwatch(current) {
+  const on = Boolean(current) && !COLORS.includes(current);
+  return `<label class="swatch custom${on ? ' on' : ''}" style="--c:${on ? current : 'transparent'}" title="Eigene Farbe">
+    <input type="color" data-custom-color value="${on ? current.toLowerCase() : '#84cc16'}" aria-label="Eigene Farbe wählen"><span aria-hidden="true">+</span></label>`;
+}
+
+/** Ruft onPick auf, sobald im Bereich root eine eigene Farbe gewählt wurde. */
+export function onCustomColor(root, onPick) {
+  root.addEventListener('input', (e) => {
+    if (!e.target.matches('[data-custom-color]')) return;
+    const label = e.target.closest('.swatch');
+    label.style.setProperty('--c', e.target.value);
+    label.classList.add('on');
+  });
+  root.addEventListener('change', (e) => {
+    if (e.target.matches('[data-custom-color]')) onPick(e.target.value.toUpperCase());
+  });
+}
+
 /** Farbe auswählen. Gibt die Farbe zurück oder null bei Abbruch. */
 export function pickColor(title, current) {
   return new Promise((resolve) => {
     let done = false;
-    openSheet(`<div class="sheet-body">
+    const entry = openSheet(`<div class="sheet-body">
       <h2>${esc(title)}</h2>
-      <div class="swatches big">${COLORS.map((c) => `<button class="swatch${c === current ? ' on' : ''}" data-act="pick" data-v="${c}" style="--c:${c}" aria-label="Farbe ${c}" aria-pressed="${c === current}"></button>`).join('')}</div>
+      <div class="swatches big">${COLORS.map((c) => `<button class="swatch${c === current ? ' on' : ''}" data-act="pick" data-v="${c}" style="--c:${c}" aria-label="Farbe ${c}" aria-pressed="${c === current}"></button>`).join('')}${customSwatch(current)}</div>
       <button class="btn ghost wide" data-sheet-close>Abbrechen</button>
     </div>`, {
       label: title,
@@ -73,6 +93,11 @@ export function pickColor(title, current) {
         closeSheet(entry);
       },
       onClose: () => { if (!done) resolve(null); },
+    });
+    onCustomColor(entry.layer, (c) => {
+      done = true;
+      resolve(c);
+      closeSheet(entry);
     });
   });
 }

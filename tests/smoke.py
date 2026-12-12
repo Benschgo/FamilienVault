@@ -48,6 +48,20 @@ with sync_playwright() as p:
     page.wait_for_selector(".sheet-layer", state="detached")
     assert page.locator(".evlist .ev:has-text('Zahnarzt')").count() == 1, "Termin fehlt in der Tagesliste"
 
+    # Eigene Farbe für einen Termin (unabhängig von der Person)
+    page.click(".fab")
+    page.fill("[name=title]", "Friseur")
+    page.fill("[name=start]", "10:00")
+    page.eval_on_selector(".sheet [data-custom-color]", "el => { el.value = '#ff00aa'; el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); }")
+    assert page.locator(".sheet .swatch.custom.on").count() == 1
+    shot(page, "19-eigene-farbe")
+    page.click(".sheet [data-act=save]")
+    page.wait_for_selector(".sheet-layer", state="detached")
+    col = page.evaluate("window.__fkApp.events.find(e => e.title === 'Friseur').color")
+    assert col == "#FF00AA", col
+    style = page.get_attribute(".evlist .ev:has-text('Friseur')", "style")
+    assert "#FF00AA" in style, style
+
     # Termin für alle, ganztägig über mehrere Tage
     page.click(".fab")
     page.fill("[name=title]", "Urlaub Ostsee")
@@ -152,7 +166,7 @@ with sync_playwright() as p:
     page.reload()
     page.wait_for_selector(".month-grid")
     n = page.evaluate("window.__fkApp.events.length")
-    assert n == 5, f"nach Neuladen {n} Termine"
+    assert n == 6, f"nach Neuladen {n} Termine"
 
     # Neuen Code erzeugen (Umzug): Termine bleiben, alter Link ist gesperrt
     old_code = page.evaluate("window.__fkApp.code")
@@ -165,7 +179,7 @@ with sync_playwright() as p:
     assert new_code != old_code and len(new_code) == 16
     page.click("text=Weiter")
     page.wait_for_selector(".month-grid")
-    assert page.evaluate("window.__fkApp.events.length") == 5
+    assert page.evaluate("window.__fkApp.events.length") == 6
     assert page.evaluate("window.__fkApp.me") is not None, "Person ging beim Umzug verloren"
     assert page.evaluate(f"window.__fkApp.store.groupStatus('{old_code}')") == "closed"
     page.goto(url + "?neu=1#g=" + old_code)
@@ -173,7 +187,7 @@ with sync_playwright() as p:
     shot(page, "18-alter-link")
     page.goto(url + "?neu=2#g=" + new_code)
     page.wait_for_selector(".month-grid")
-    assert page.evaluate("window.__fkApp.events.length") == 5
+    assert page.evaluate("window.__fkApp.events.length") == 6
 
     # Beitreten mit falschem Code
     ctx2 = browser.new_context(viewport={"width": 390, "height": 844}, locale="de-DE", timezone_id="Europe/Berlin")

@@ -3,7 +3,7 @@ import { esc, icon, openSheet, closeSheet, choose, toast, $ } from './ui.js';
 import { COLORS, DEFAULT_PERSON_COLORS } from '../shared/constants.js';
 import { pushState, enablePush, testNotification } from './push.js';
 import { installState, promptInstall } from './install.js';
-import { shareBlock, copyLink, shareLink, pickColor } from './share.js';
+import { shareBlock, copyLink, shareLink, pickColor, customSwatch, onCustomColor } from './share.js';
 
 const PUSH_TEXT = {
   demo: 'Im Demo-Modus gibt es noch keine Erinnerungen.',
@@ -103,7 +103,7 @@ function personSheet(app, person) {
     <h2>${isNew ? 'Person hinzufügen' : 'Person bearbeiten'}</h2>
     <label class="field"><span>Name</span><input name="name" value="${esc(person?.name || '')}" maxlength="30" autocomplete="off" autofocus></label>
     <div class="field"><span class="label">Farbe</span>
-      <div class="swatches" data-part="colors">${COLORS.map((c) => `<button type="button" class="swatch${c === color ? ' on' : ''}" data-act="pc" data-v="${c}" style="--c:${c}" aria-label="Farbe ${c}" aria-pressed="${c === color}"></button>`).join('')}</div></div>
+      <div class="swatches" data-part="colors">${COLORS.map((c) => `<button type="button" class="swatch${c === color ? ' on' : ''}" data-act="pc" data-v="${c}" style="--c:${c}" aria-label="Farbe ${c}" aria-pressed="${c === color}"></button>`).join('')}${customSwatch(color)}</div></div>
     <p class="form-error" role="alert" hidden></p>
     <div class="btn-row">
       <button type="button" class="btn ghost" data-sheet-close>Abbrechen</button>
@@ -111,13 +111,14 @@ function personSheet(app, person) {
     </div>
     ${!isNew && app.activePersons.length > 1 ? '<button type="button" class="btn danger-outline wide" data-act="premove">Person entfernen</button>' : ''}
   </form>`;
-  openSheet(html, {
+  const personEntry = openSheet(html, {
     label: isNew ? 'Person hinzufügen' : 'Person bearbeiten',
     onAction: async (act, btn, entry) => {
       const form = entry.layer.querySelector('form');
       if (act === 'pc') {
         color = btn.dataset.v;
-        form.querySelectorAll('.swatch').forEach((s) => {
+        form.querySelector('.swatch.custom')?.classList.remove('on');
+        form.querySelectorAll('button.swatch').forEach((s) => {
           s.classList.toggle('on', s.dataset.v === color);
           s.setAttribute('aria-pressed', String(s.dataset.v === color));
         });
@@ -143,6 +144,13 @@ function personSheet(app, person) {
         closeSheet(entry);
       }
     },
+  });
+  onCustomColor(personEntry.layer, (c) => {
+    color = c;
+    personEntry.layer.querySelectorAll('button.swatch').forEach((s) => {
+      s.classList.remove('on');
+      s.setAttribute('aria-pressed', 'false');
+    });
   });
 }
 

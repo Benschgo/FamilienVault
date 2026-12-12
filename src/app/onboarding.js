@@ -9,7 +9,7 @@ const LOGO = `<svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
   <path d="M20 5v10M44 5v10" stroke="var(--ink)" stroke-width="3.5" stroke-linecap="round"/>
   <rect x="14" y="30" width="22" height="6" rx="3" fill="#1E88E5"/>
   <rect x="14" y="40" width="30" height="6" rx="3" fill="#43A047"/>
-  <rect x="14" y="50" width="16" height="5" rx="2.5" fill="var(--red)"/>
+  <rect x="14" y="50" width="16" height="5" rx="2.5" fill="var(--accent)"/>
 </svg>`;
 
 export function renderWelcome() {
