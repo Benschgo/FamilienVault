@@ -18,7 +18,7 @@ export function renderWelcome() {
     <p class="lead">Ein Kalender für die ganze Familie. Alle sehen dieselben Termine, jeder auf dem eigenen Handy.</p>
     <div class="stack">
       <button class="btn primary big" data-act="start-join">Ich habe einen Einladungs-Link</button>
-      <button class="btn big" data-act="start-create">Neue Familie anlegen</button>
+      <button class="btn ghost" data-act="start-create">Neue Familie anlegen</button>
     </div>
   </div>`;
 }
@@ -87,11 +87,27 @@ export function renderCreate(app) {
 }
 
 export function renderShare(app) {
+  if (app.justMoved) {
+    return `<div class="onboard">
+    <h1>Der neue Link ist fertig</h1>
+    <p class="lead">Der alte Link funktioniert nicht mehr. Schick diesen neuen Link an alle in der Familie. Wer ihn einmal öffnet, ist wieder dabei, alle Termine sind erhalten.</p>
+    ${shareBlock(app.code)}
+    <button class="btn primary big" data-act="share-done">Weiter</button>
+  </div>`;
+  }
   return `<div class="onboard">
     <h1>Fertig! Jetzt einladen</h1>
     <p class="lead">Schick diesen Link an alle, die mitmachen sollen, zum Beispiel per WhatsApp. Wer ihn öffnet, ist dabei. Schick ihn also nur an die Familie.</p>
     ${shareBlock(app.code)}
     <button class="btn primary big" data-act="share-done">Weiter</button>
+  </div>`;
+}
+
+export function renderMoved() {
+  return `<div class="onboard">
+    <h1>Neuer Link nötig</h1>
+    <p class="lead">Eure Familie hat einen neuen Code bekommen. Der alte Link funktioniert nicht mehr. Lass dir bitte den neuen Einladungs-Link schicken und öffne ihn. Alle Termine sind noch da.</p>
+    <button class="btn primary big" data-act="start-join">Neuen Link eingeben</button>
   </div>`;
 }
 
@@ -127,8 +143,13 @@ export const onboardingActions = {
       return;
     }
     try {
-      if (!(await app.store.groupExists(code))) {
+      const status = await app.store.groupStatus(code);
+      if (status === 'missing') {
         app.go('join', { joinError: 'Diese Familie wurde nicht gefunden. Bitte den Link oder Code prüfen.' });
+        return;
+      }
+      if (status === 'closed') {
+        app.go('join', { joinError: 'Dieser Link gilt nicht mehr, weil die Familie einen neuen Code bekommen hat. Bitte nach dem neuen Link fragen.' });
         return;
       }
     } catch {
@@ -176,7 +197,11 @@ export const onboardingActions = {
       await app.store.createGroup(code, { name: d.name.trim() || 'Familie', allColor: d.allColor, tz: TZ, persons });
     } catch (e) {
       console.error(e);
-      app.go('create', { createError: 'Anlegen hat nicht geklappt. Bitte Internet prüfen und noch einmal versuchen.' });
+      app.go('create', {
+        createError: e && e.code === 'permission-denied'
+          ? 'Neue Familien anlegen ist gesperrt. Zum Mitmachen brauchst du einen Einladungs-Link.'
+          : 'Anlegen hat nicht geklappt. Bitte Internet prüfen und noch einmal versuchen.',
+      });
       return;
     }
     app.createDraft = null;
@@ -184,5 +209,9 @@ export const onboardingActions = {
     localStorage.setItem('fk.code', code);
     app.go('share');
   },
-  'share-done': (app) => app.join(app.code),
+  'share-done': (app) => {
+    app.justMoved = false;
+    app.view = 'month';
+    app.join(app.code);
+  },
 };

@@ -33,9 +33,11 @@ async function main() {
 
   const groups = await db.collection('groups').get();
   for (const g of groups.docs) {
+    const data = g.data();
+    if (data.closed || data.movedAway) continue; // umgezogene Familie: alter Code ist gesperrt
     let status;
     try {
-      const r = await processGroup({ groupRef: g.ref, groupData: g.data(), messaging, nowMs, appUrl });
+      const r = await processGroup({ groupRef: g.ref, groupData: data, messaging, nowMs, appUrl });
       console.log(`Familie ${g.id.slice(0, 4)}…: ${r.due} fällig, ${r.sent} gesendet, ${r.failed} fehlgeschlagen`);
       status = { lastRun: nowMs, ok: true, error: null };
     } catch (e) {

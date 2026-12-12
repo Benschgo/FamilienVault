@@ -154,6 +154,27 @@ with sync_playwright() as p:
     n = page.evaluate("window.__fkApp.events.length")
     assert n == 5, f"nach Neuladen {n} Termine"
 
+    # Neuen Code erzeugen (Umzug): Termine bleiben, alter Link ist gesperrt
+    old_code = page.evaluate("window.__fkApp.code")
+    page.click("[data-act=view][data-view=settings]")
+    page.click("[data-act=new-code]")
+    page.click("button:has-text('Neuen Code erzeugen') >> nth=-1")
+    page.wait_for_selector("text=Der neue Link ist fertig")
+    shot(page, "17-neuer-link")
+    new_code = page.evaluate("window.__fkApp.code")
+    assert new_code != old_code and len(new_code) == 16
+    page.click("text=Weiter")
+    page.wait_for_selector(".month-grid")
+    assert page.evaluate("window.__fkApp.events.length") == 5
+    assert page.evaluate("window.__fkApp.me") is not None, "Person ging beim Umzug verloren"
+    assert page.evaluate(f"window.__fkApp.store.groupStatus('{old_code}')") == "closed"
+    page.goto(url + "?neu=1#g=" + old_code)
+    page.wait_for_selector("text=Neuer Link nötig")
+    shot(page, "18-alter-link")
+    page.goto(url + "?neu=2#g=" + new_code)
+    page.wait_for_selector(".month-grid")
+    assert page.evaluate("window.__fkApp.events.length") == 5
+
     # Beitreten mit falschem Code
     ctx2 = browser.new_context(viewport={"width": 390, "height": 844}, locale="de-DE", timezone_id="Europe/Berlin")
     p2 = ctx2.new_page()

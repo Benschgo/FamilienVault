@@ -3,11 +3,20 @@ import { initializeApp } from 'firebase/app';
 import { initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, signInAnonymously } from 'firebase/auth';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache,
-  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, writeBatch, arrayUnion,
+  doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, writeBatch, arrayUnion,
 } from 'firebase/firestore';
 import { getMessaging, getToken, isSupported, onMessage } from 'firebase/messaging';
 
 export function createFirebaseStore(config) {
+  /** Schreibt viele Änderungen in Paketen (Firestore erlaubt höchstens 500 pro Paket). */
+  async function commitInChunks(ops, size = 400) {
+    for (let i = 0; i < ops.length; i += size) {
+      const batch = writeBatch(db);
+      ops.slice(i, i + size).forEach((op) => op(batch));
+      await batch.commit();
+    }
+  }
+
   let app;
   let db;
   let auth;
@@ -36,8 +45,50 @@ export function createFirebaseStore(config) {
     },
 
     async groupExists(code) {
+      return (await this.groupStatus(code)) === 'open';
+    },
+
+    /** open | closed | missing */
+    async groupStatus(code) {
       const snap = await getDoc(groupDoc(code));
-      return snap.exists();
+      if (!snap.exists()) return 'missing';
+      const g = snap.data();
+      return g.closed || g.movedAway ? 'closed' : 'open';
+    },
+
+    /**
+     * Familie auf einen neuen Code umziehen: neue Familie anlegen, Personen und Termine
+     * kopieren, alte Daten löschen und den alten Code sperren. Der alte Link verrät den
+     * neuen Code nicht.
+     */
+    async moveGroup(oldCode, newCode, onStep = () => {}) {
+      const oldSnap = await getDoc(groupDoc(oldCode));
+      if (!oldSnap.exists()) throw new Error('Familie nicht gefunden');
+      const g = oldSnap.data();
+      onStep('Neue Familie wird angelegt …');
+      await setDoc(groupDoc(newCode), {
+        name: g.name || 'Familie',
+        allColor: g.allColor || null,
+        tz: g.tz || 'Europe/Berlin',
+        createdAt: g.createdAt || Date.now(),
+        movedFrom: oldCode,
+        movedAt: Date.now(),
+      });
+      const [ps, es, ds] = await Promise.all([
+        getDocs(sub(oldCode, 'persons')),
+        getDocs(sub(oldCode, 'events')),
+        getDocs(sub(oldCode, 'devices')),
+      ]);
+      onStep('Termine werden kopiert …');
+      await commitInChunks([
+        ...ps.docs.map((d) => (b) => b.set(doc(db, 'groups', newCode, 'persons', d.id), d.data())),
+        ...es.docs.map((d) => (b) => b.set(doc(db, 'groups', newCode, 'events', d.id), { ...d.data(), pendingNotice: null })),
+      ]);
+      onStep('Alter Link wird gesperrt …');
+      // Erst markieren, damit andere Geräte sofort den Umzug anzeigen statt einen leeren Kalender
+      await updateDoc(groupDoc(oldCode), { movedAway: true });
+      await commitInChunks([...ps.docs, ...es.docs, ...ds.docs].map((d) => (b) => b.delete(d.ref)));
+      await updateDoc(groupDoc(oldCode), { closed: true, closedAt: Date.now() });
     },
 
     async createGroup(code, { name, allColor, tz, persons }) {

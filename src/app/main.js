@@ -1,12 +1,12 @@
 // Einstieg der App: Zustand, Start, Navigation.
 import { createFirebaseStore } from './store-firebase.js';
 import { createDemoStore } from './store-demo.js';
-import { normalizeCode, TZ, DEFAULT_ALL_COLOR } from '../shared/constants.js';
+import { normalizeCode, generateCode, TZ, DEFAULT_ALL_COLOR } from '../shared/constants.js';
 import { todayKey, addDays } from '../shared/dates.js';
 import { esc, toast, sheetOpen, $, icon } from './ui.js';
 import { renderMonth, renderUpcoming, monthGridRange } from './calendar.js';
 import { renderSettings } from './settings.js';
-import { renderWelcome, renderWho, renderJoin, renderCreate, renderShare } from './onboarding.js';
+import { renderWelcome, renderWho, renderJoin, renderCreate, renderShare, renderMoved } from './onboarding.js';
 import { openEditor, openDetail } from './editor.js';
 import { refreshPush, listenForeground } from './push.js';
 import { initInstall, installState } from './install.js';
@@ -84,9 +84,33 @@ export const app = window.__fkApp = {
   async join(code) {
     localStorage.setItem(LS.code, code);
     this.code = code;
+    // Waren Erinnerungen auf diesem Gerät schon einmal an (z. B. vor einem Code-Umzug), bleiben sie an
+    const pushWasOn = Object.keys(localStorage).some((k) => /^fk\.push\.[0-9A-Z]{16}$/.test(k) && localStorage.getItem(k) === '1');
+    if (pushWasOn && 'Notification' in window && Notification.permission === 'granted') localStorage.setItem(`fk.push.${code}`, '1');
     const stored = localStorage.getItem(LS.me(code));
     this.me = stored === null ? undefined : stored || null;
     startSync();
+  },
+
+  /** Familie auf einen neuen Code umziehen (alter Link wird gesperrt). */
+  async moveToNewCode(onStep) {
+    const oldCode = this.code;
+    const newCode = generateCode();
+    this.moving = true;
+    try {
+      await this.store.moveGroup(oldCode, newCode, onStep);
+    } finally {
+      this.moving = false;
+    }
+    if (this.unsubscribe) this.unsubscribe();
+    localStorage.setItem(LS.me(newCode), this.me || '');
+    if (localStorage.getItem(`fk.push.${oldCode}`) === '1') localStorage.setItem(`fk.push.${newCode}`, '1');
+    localStorage.removeItem(LS.me(oldCode));
+    localStorage.removeItem(`fk.push.${oldCode}`);
+    localStorage.removeItem(`fk.push.${oldCode}.sig`);
+    localStorage.setItem(LS.code, newCode);
+    this.code = newCode;
+    this.go('share', { justMoved: true });
   },
 
   leave() {
@@ -104,9 +128,11 @@ export const app = window.__fkApp = {
   },
 
   go(screen, extra = {}) {
+    const changed = this.screen !== screen;
     this.screen = screen;
     Object.assign(this, extra);
     this.render();
+    if (changed) window.scrollTo(0, 0);
   },
 
   setView(view) {
@@ -165,6 +191,13 @@ function startSync() {
         app.go('join', { joinError: 'Diese Familie wurde nicht gefunden. Bitte den Link oder Code prüfen.' });
         return;
       }
+      if (g.closed || g.movedAway) {
+        if (app.moving) return; // dieses Gerät zieht gerade selbst um
+        if (app.unsubscribe) app.unsubscribe();
+        localStorage.removeItem(LS.code);
+        app.go('moved');
+        return;
+      }
       app.group = g;
       afterLoad();
     },
@@ -177,15 +210,32 @@ function startSync() {
   });
 }
 
-let firstLoadDone = false;
+/** Nach einem Code-Umzug: dieselbe Person wie vorher automatisch wählen. */
+function rememberedPerson() {
+  const ids = new Set(app.persons.filter((p) => !p.hidden).map((p) => p.id));
+  for (const k of Object.keys(localStorage)) {
+    if (!k.startsWith('fk.me.')) continue;
+    const id = localStorage.getItem(k);
+    if (id && ids.has(id)) return id;
+  }
+  return null;
+}
+
+let pushCheckedFor = null;
 function afterLoad() {
   if (!app.loaded.group || !app.loaded.persons) return;
   if (app.screen === 'loading' || app.screen === 'join') {
-    if (app.me === undefined) app.screen = 'who';
-    else app.screen = 'main';
+    if (app.me === undefined) {
+      const known = rememberedPerson();
+      if (known) {
+        app.me = known;
+        localStorage.setItem(LS.me(app.code), known);
+      }
+    }
+    app.screen = app.me === undefined ? 'who' : 'main';
   }
-  if (!firstLoadDone) {
-    firstLoadDone = true;
+  if (pushCheckedFor !== app.code) {
+    pushCheckedFor = app.code;
     refreshPush(app);
   }
   app.render();
@@ -228,6 +278,7 @@ function render() {
     case 'who': root.innerHTML = renderWho(app); break;
     case 'create': root.innerHTML = renderCreate(app); break;
     case 'share': root.innerHTML = renderShare(app); break;
+    case 'moved': root.innerHTML = renderMoved(app); break;
     case 'main': root.innerHTML = renderMain(); break;
     case 'error':
       root.innerHTML = `<div class="center-screen"><h1>Familienkalender</h1><p>${esc(app.errorText)}</p><button class="btn primary" data-act="reload">Neu laden</button></div>`;
@@ -323,8 +374,13 @@ async function boot() {
   }
   if (fromUrl && fromUrl !== localStorage.getItem(LS.code)) {
     try {
-      if (!(await app.store.groupExists(fromUrl))) {
+      const status = await app.store.groupStatus(fromUrl);
+      if (status === 'missing') {
         app.go('join', { joinError: 'Diese Familie wurde nicht gefunden. Bitte den Link oder Code prüfen.' });
+        return;
+      }
+      if (status === 'closed') {
+        app.go('moved');
         return;
       }
     } catch {

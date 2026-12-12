@@ -1,0 +1,34 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Eine Familie ist offen, wenn es sie gibt und sie nicht auf einen neuen Code umgezogen ist.
+    // Gibt es sie nicht, schlägt get() fehl – dann wird der Zugriff abgelehnt.
+    function isOpen(code) {
+      return get(/databases/$(database)/documents/groups/$(code)).data.get('closed', false) == false;
+    }
+
+    match /groups/{code} {
+      allow get: if signedIn() && code.size() == 16;
+
+      // Neue Familien nur beim Umzug aus einer bestehenden, offenen Familie ("Neuen Code erzeugen")
+      allow create: if signedIn() && code.size() == 16
+        && request.resource.data.movedFrom is string
+        && isOpen(request.resource.data.movedFrom)
+        && request.resource.data.get('closed', false) == false;
+
+      // Eine gesperrte (umgezogene) Familie kann niemand wieder öffnen
+      allow update: if signedIn() && resource.data.get('closed', false) == false;
+
+      match /{sub}/{docId} {
+        allow read, write: if signedIn()
+          && sub in ['events', 'persons', 'devices']
+          && isOpen(code);
+      }
+    }
+  }
+}

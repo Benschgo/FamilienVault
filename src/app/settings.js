@@ -1,5 +1,5 @@
 // Einstellungen: wer bin ich, Erinnerungen, Einladen, Personen, Darstellung.
-import { esc, icon, openSheet, closeSheet, choose, toast } from './ui.js';
+import { esc, icon, openSheet, closeSheet, choose, toast, $ } from './ui.js';
 import { COLORS, DEFAULT_PERSON_COLORS } from '../shared/constants.js';
 import { pushState, enablePush, testNotification } from './push.js';
 import { installState, promptInstall } from './install.js';
@@ -63,6 +63,8 @@ export function renderSettings(app) {
       <h2>Familie einladen</h2>
       <p class="muted">Wer diesen Link öffnet, sieht und bearbeitet alle Termine. Schick ihn nur an die Familie.</p>
       ${shareBlock(app.code)}
+      <p class="muted small">Ist der Link in falsche Hände geraten? Dann bekommt die Familie einen neuen Code und der alte Link funktioniert nicht mehr.</p>
+      <button class="btn danger-outline" data-act="new-code">Neuen Code erzeugen</button>
     </section>
 
     <section class="set-sec">
@@ -186,6 +188,29 @@ export const settingsActions = {
   pref: (app, el) => app.setPrefs({ [el.dataset.key]: el.dataset.value }),
   'toggle-holidays': (app, el) => app.setPrefs({ holidays: el.checked }),
   install: (app) => promptInstall(app),
+  'new-code': async (app) => {
+    const ok = await choose('Neuen Code erzeugen?',
+      'Der alte Einladungs-Link funktioniert danach auf keinem Handy mehr. Du schickst allen den neuen Link. Wer ihn einmal öffnet, ist wieder dabei, alle Termine bleiben erhalten.',
+      [{ label: 'Neuen Code erzeugen', value: true, kind: 'danger' }]);
+    if (!ok) return;
+    if (app.store.mode === 'firebase' && !navigator.onLine) {
+      toast('Dafür braucht das Handy Internet.');
+      return;
+    }
+    const sheet = openSheet(`<div class="sheet-body center" aria-live="polite">
+      <div class="spinner" aria-hidden="true"></div><p class="move-step">Umzug wird vorbereitet …</p></div>`, { label: 'Neuer Code' });
+    try {
+      await app.moveToNewCode((text) => {
+        const el = $('.move-step', sheet.layer);
+        if (el) el.textContent = text;
+      });
+      closeSheet(sheet);
+    } catch (e) {
+      console.error(e);
+      closeSheet(sheet);
+      toast('Das hat nicht geklappt. Der alte Link gilt weiter. Bitte mit Internet noch einmal versuchen.');
+    }
+  },
   leave: async (app) => {
     const ok = await choose('Familie auf diesem Gerät verlassen?', 'Die Termine bleiben für alle anderen erhalten. Mit dem Einladungs-Link kannst du jederzeit wieder beitreten.', [
       { label: 'Verlassen', value: true, kind: 'danger' },

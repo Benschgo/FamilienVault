@@ -27,7 +27,23 @@ export function createDemoStore() {
   return {
     mode: 'demo',
     async init() {},
-    async groupExists(code) { return Boolean(g(code)); },
+    async groupExists(code) { return Boolean(g(code)) && !g(code).group.closed; },
+    async groupStatus(code) {
+      if (!g(code)) return 'missing';
+      return g(code).group.closed ? 'closed' : 'open';
+    },
+    async moveGroup(oldCode, newCode, onStep = () => {}) {
+      const old = g(oldCode);
+      onStep('Termine werden kopiert …');
+      data.groups[newCode] = {
+        group: { ...old.group, movedFrom: oldCode, movedAt: Date.now() },
+        persons: structuredClone(old.persons),
+        events: structuredClone(old.events),
+      };
+      data.groups[oldCode] = { group: { ...old.group, closed: true, closedAt: Date.now() }, persons: {}, events: {} };
+      save();
+      emit(oldCode);
+    },
     async createGroup(code, { name, allColor, tz, persons }) {
       const ps = {};
       persons.forEach((p, i) => { ps[newId()] = { name: p.name, color: p.color, order: i, hidden: false }; });
