@@ -8,7 +8,9 @@ export const COLORS = [
   '#F4511E', '#6D4C41', '#546E7A',
 ];
 
-export const DEFAULT_ALL_COLOR = '#8E24AA';
+export const DEFAULT_ALL_COLOR = '#E53935';
+/** Frühere Standardfarbe für „Termine für alle“ (Lila) – wird einmalig auf Rot umgestellt. */
+export const OLD_DEFAULT_ALL_COLOR = '#8E24AA';
 export const DEFAULT_PERSON_COLORS = ['#1E88E5', '#43A047', '#FB8C00', '#00897B', '#D81B60', '#6D4C41'];
 
 /** Minuten vor dem Termin-Anker (bei ganztägigen Terminen ist der Anker 00:00 Uhr). */

@@ -1,7 +1,7 @@
 // Einstieg der App: Zustand, Start, Navigation.
 import { createFirebaseStore } from './store-firebase.js';
 import { createDemoStore } from './store-demo.js';
-import { normalizeCode, generateCode, TZ, DEFAULT_ALL_COLOR } from '../shared/constants.js';
+import { normalizeCode, generateCode, TZ, DEFAULT_ALL_COLOR, OLD_DEFAULT_ALL_COLOR } from '../shared/constants.js';
 import { todayKey, addDays } from '../shared/dates.js';
 import { esc, toast, sheetOpen, $, icon } from './ui.js';
 import { renderMonth, renderUpcoming, monthGridRange } from './calendar.js';
@@ -199,6 +199,7 @@ function startSync() {
         return;
       }
       app.group = g;
+      migrateGroup(g);
       afterLoad();
     },
     onPersons: (list) => { app.persons = list; app.loaded.persons = true; afterLoad(); },
@@ -208,6 +209,17 @@ function startSync() {
       toast('Verbindung zur Datenbank fehlgeschlagen. Die App versucht es weiter.');
     },
   });
+}
+
+/** Einmalige Umstellungen an der Familie (läuft auf dem ersten Gerät, das die neue Version öffnet). */
+const migrated = new Set();
+function migrateGroup(g) {
+  if (migrated.has(app.code) || g.allColorV >= 2) return;
+  migrated.add(app.code);
+  const patch = { allColorV: 2 };
+  // Standardfarbe für „Termine für alle“: Lila → Rot (eine selbst gewählte Farbe bleibt)
+  if (!g.allColor || g.allColor.toUpperCase() === OLD_DEFAULT_ALL_COLOR) patch.allColor = DEFAULT_ALL_COLOR;
+  app.store.updateGroup(app.code, patch).catch((e) => console.warn('Umstellung', e));
 }
 
 /** Nach einem Code-Umzug: dieselbe Person wie vorher automatisch wählen. */
